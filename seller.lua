@@ -1,15 +1,22 @@
 -- seller.lua: animatronic shop keeper
 
--- 1. Load pose table from poses.lua
 local poses = require("poses")
 
--- 2. Find the animatronic once at start
+-- Settings
+local RANGE = 5          -- detection radius, blocks
+local CHECK_EVERY = 1    -- seconds between player scans
+local GREET_TIME = 3     -- seconds to hold the greet pose
+local PREFIX = "Seller"  -- name in chat brackets
+
+-- Peripherals
 local anim = peripheral.find("animatronic")
-if not anim then
-  error("Animatronic not found")
+local chat = peripheral.find("chat_box")
+local detector = peripheral.find("player_detector")
+if not (anim and chat and detector) then
+  error("Need animatronic, chat_box and player_detector")
 end
 
--- 3. Apply a pose by name
+-- Apply a pose by name
 local function applyPose(name)
   local pose = poses[name]
   if not pose then
@@ -25,10 +32,61 @@ local function applyPose(name)
   anim.push()
 end
 
--- 4. Test: show all poses one by one
-local order = {"greet", "think", "sad", "idle"}
-for _, name in ipairs(order) do
-  print("Pose: " .. name)
-  applyPose(name)
-  sleep(2)
+-- Send a private chat message to one player
+local function say(player, text)
+  local ok, err = chat.sendMessageToPlayer(text, player, PREFIX)
+  if not ok then
+    print("Chat error: " .. tostring(err))
+  end
+end
+
+-- Turn a list {"a", "b"} into a set {a = true, b = true}
+local function toSet(list)
+  local set = {}
+  for _, name in ipairs(list) do
+    set[name] = true
+  end
+  return set
+end
+
+-- State
+local nearby = {}                           -- players seen on last scan
+local scanTimer = os.startTimer(CHECK_EVERY)
+local idleTimer = nil
+
+applyPose("idle")
+print("Seller is running. Hold Ctrl+T to stop.")
+
+-- Main loop
+while true do
+  local event, id = os.pullEvent("timer")
+
+  if id == scanTimer then
+    local current = toSet(detector.getPlayersInRange(RANGE))
+
+    -- Who came?
+    for name in pairs(current) do
+      if not nearby[name] then
+        print("Came: " .. name)
+        say(name, "Hello, " .. name .. "! Welcome to the armory.")
+        applyPose("greet")
+        idleTimer = os.startTimer(GREET_TIME)
+      end
+    end
+
+    -- Who left?
+    for name in pairs(nearby) do
+      if not current[name] then
+        print("Left: " .. name)
+        say(name, "Goodbye, " .. name .. "!")
+      end
+    end
+
+    nearby = current
+    scanTimer = os.startTimer(CHECK_EVERY)
+
+  elseif id == idleTimer then
+    applyPose("idle")
+    idleTimer = nil
+  end
 end
