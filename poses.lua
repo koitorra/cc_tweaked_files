@@ -20,3 +20,4 @@ local poses = {
     leftArm = {0, 0, 10}, rightArm = {0, 0, -10},
   },
 }
+return poses
